@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Transaction Migration Script</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+        }
+        .status {
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .info {
+            background-color: #e3f2fd;
+            border: 1px solid #2196f3;
+            color: #1976d2;
+        }
+        .success {
+            background-color: #e8f5e9;
+            border: 1px solid #4caf50;
+            color: #2e7d32;
+        }
+        .warning {
+            background-color: #fff3e0;
+            border: 1px solid #ff9800;
+            color: #e65100;
+        }
+        button {
+            background-color: #2196f3;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px 10px 0;
+        }
+        button:hover {
+            background-color: #1976d2;
+        }
+        button:disabled {
+            background-color: #ccc;
+            cursor: not-allowed;
+        }
+        pre {
+            background-color: #f5f5f5;
+            padding: 10px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Transaction Category Migration</h1>
+        <p>This script will update your existing transactions to include category information based on the fund name.</p>
+        
+        <div id="status"></div>
+        
+        <button onclick="checkTransactions()">1. Check Current Transactions</button>
+        <button onclick="migrateTransactions()" id="migrateBtn" disabled>2. Migrate Transactions</button>
+        <button onclick="downloadBackup()" id="backupBtn" disabled>Download Backup</button>
+        
+        <div id="output"></div>
+    </div>
+
+    <script>
+        let transactions = [];
+        let backupData = '';
+
+        function getCategoryFromFundName(fundName) {
+            const nameLower = fundName.toLowerCase();
+            
+            // Small Cap
+            if (nameLower.includes('small cap') || nameLower.includes('smallcap') || nameLower.includes('small-cap')) {
+                return 'Small Cap';
+            }
+            
+            // Mid Cap
+            if (nameLower.includes('mid cap') || nameLower.includes('midcap') || nameLower.includes('mid-cap') || nameLower.includes('midcap opportunities')) {
+                return 'Mid Cap';
+            }
+            
+            // Large Cap
+            if (nameLower.includes('large cap') || nameLower.includes('bluechip') || nameLower.includes('blue chip') || nameLower.includes('top 100')) {
+                return 'Large Cap';
+            }
+            
+            // Flexi/Multi Cap
+            if (nameLower.includes('flexi') || nameLower.includes('multi cap') || nameLower.includes('multicap')) {
+                return 'Flexi Cap';
+            }
+            
+            // Large & Mid Cap
+            if (nameLower.includes('large & mid') || nameLower.includes('large and mid')) {
+                return 'Large & Mid Cap';
+            }
+            
+            // ELSS
+            if (nameLower.includes('elss') || nameLower.includes('tax saver') || nameLower.includes('tax saving')) {
+                return 'ELSS';
+            }
+            
+            // Index
+            if (nameLower.includes('index') || nameLower.includes('nifty') || nameLower.includes('sensex')) {
+                return 'Index';
+            }
+            
+            // Sectoral/Thematic
+            if (nameLower.includes('banking') || nameLower.includes('pharma') || nameLower.includes('technology') || 
+                nameLower.includes('infrastructure') || nameLower.includes('sector') || nameLower.includes('thematic')) {
+                return 'Sectoral';
+            }
+            
+            // Hybrid
+            if (nameLower.includes('hybrid') || nameLower.includes('balanced') || nameLower.includes('equity & debt')) {
+                return 'Hybrid';
+            }
+            
+            // International
+            if (nameLower.includes('international') || nameLower.includes('global') || nameLower.includes('us ') || 
+                nameLower.includes('nasdaq') || nameLower.includes('s&p')) {
+                return 'International';
+            }
+            
+            // Debt
+            if (nameLower.includes('debt') || nameLower.includes('bond') || nameLower.includes('liquid') || 
+                nameLower.includes('income') || nameLower.includes('gilt')) {
+                return 'Debt';
+            }
+            
+            // Default
+            return 'Equity';
+        }
+
+        function checkTransactions() {
+            try {
+                const txnsStr = localStorage.getItem('mf_transactions');
+                if (!txnsStr) {
+                    document.getElementById('status').innerHTML = '<div class="warning">No transactions found in localStorage.</div>';
+                    return;
+                }
+                
+                transactions = JSON.parse(txnsStr);
+                backupData = txnsStr;
+                
+                const needsMigration = transactions.filter(t => !t.category || t.category === '');
+                const alreadyMigrated = transactions.filter(t => t.category && t.category !== '');
+                
+                let html = `<div class="info">
+                    <strong>Total Transactions:</strong> ${transactions.length}<br>
+                    <strong>Already have category:</strong> ${alreadyMigrated.length}<br>
+                    <strong>Need migration:</strong> ${needsMigration.length}
+                </div>`;
+                
+                if (needsMigration.length > 0) {
+                    html += '<h3>Transactions to be migrated:</h3><pre>';
+                    needsMigration.forEach(t => {
+                        const detectedCategory = getCategoryFromFundName(t.schemeName);
+                        html += `${t.schemeName}\n  → Will be categorized as: ${detectedCategory}\n\n`;
+                    });
+                    html += '</pre>';
+                    document.getElementById('migrateBtn').disabled = false;
+                }
+                
+                document.getElementById('backupBtn').disabled = false;
+                document.getElementById('status').innerHTML = html;
+                
+            } catch (error) {
+                document.getElementById('status').innerHTML = `<div class="warning">Error: ${error.message}</div>`;
+            }
+        }
+
+        function migrateTransactions() {
+            try {
+                const updated = transactions.map(t => {
+                    if (!t.category || t.category === '') {
+                        const detectedCategory = getCategoryFromFundName(t.schemeName);
+                        return {
+                            ...t,
+                            category: detectedCategory
+                        };
+                    }
+                    return t;
+                });
+                
+                localStorage.setItem('mf_transactions', JSON.stringify(updated));
+                
+                let html = `<div class="success">
+                    <strong>✓ Migration Complete!</strong><br>
+                    ${updated.length} transactions have been updated with category information.
+                </div>`;
+                
+                html += '<h3>Updated Transactions:</h3><pre>';
+                updated.forEach(t => {
+                    html += `${t.schemeName}\n  Category: ${t.category}\n\n`;
+                });
+                html += '</pre>';
+                
+                html += '<div class="info">Please refresh your application to see the changes.</div>';
+                
+                document.getElementById('status').innerHTML = html;
+                document.getElementById('migrateBtn').disabled = true;
+                
+            } catch (error) {
+                document.getElementById('status').innerHTML = `<div class="warning">Error during migration: ${error.message}</div>`;
+            }
+        }
+
+        function downloadBackup() {
+            const blob = new Blob([backupData], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `mf_transactions_backup_${new Date().toISOString().split('T')[0]}.json`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            
+            document.getElementById('status').innerHTML = '<div class="success">Backup downloaded successfully!</div>' + document.getElementById('status').innerHTML;
+        }
+    </script>
+</body>
+</html>
+

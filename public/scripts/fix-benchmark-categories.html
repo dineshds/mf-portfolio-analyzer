@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fix Transaction Categories</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 1200px;
+            margin: 40px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            margin-bottom: 20px;
+        }
+        .info {
+            background: #e3f2fd;
+            border-left: 4px solid #2196F3;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        .warning {
+            background: #fff3e0;
+            border-left: 4px solid #ff9800;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        .success {
+            background: #e8f5e9;
+            border-left: 4px solid #4caf50;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        .error {
+            background: #ffebee;
+            border-left: 4px solid #f44336;
+            padding: 15px;
+            margin: 20px 0;
+            border-radius: 4px;
+        }
+        button {
+            background: #2196F3;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin: 10px 5px;
+        }
+        button:hover {
+            background: #1976D2;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .transaction {
+            border: 1px solid #e0e0e0;
+            padding: 15px;
+            margin: 10px 0;
+            border-radius: 4px;
+            background: #fafafa;
+        }
+        .transaction.fixed {
+            background: #e8f5e9;
+            border-color: #4caf50;
+        }
+        .transaction.issue {
+            background: #fff3e0;
+            border-color: #ff9800;
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-left: 8px;
+        }
+        .badge.large-cap { background: #4caf50; color: white; }
+        .badge.mid-cap { background: #2196F3; color: white; }
+        .badge.small-cap { background: #ff9800; color: white; }
+        .badge.flexi-cap { background: #9c27b0; color: white; }
+        .badge.missing { background: #f44336; color: white; }
+        .badge.nifty50 { background: #4caf50; color: white; }
+        .badge.nifty-midcap { background: #2196F3; color: white; }
+        .badge.nifty-smallcap { background: #ff9800; color: white; }
+        .badge.nifty500 { background: #9c27b0; color: white; }
+        pre {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔧 Fix Transaction Categories & Benchmark Mapping</h1>
+        
+        <div class="info">
+            <strong>What does this do?</strong>
+            <p>This script will:</p>
+            <ul>
+                <li>Scan all your transactions</li>
+                <li>Detect which transactions are missing the <code>category</code> field</li>
+                <li>Automatically infer the correct category from the fund name</li>
+                <li>Update transactions so they use the correct benchmark index</li>
+                <li>Show you which benchmark each fund will be compared against</li>
+            </ul>
+        </div>
+
+        <button onclick="analyzeTransactions()">🔍 Analyze Transactions</button>
+        <button onclick="fixTransactions()" id="fixBtn" disabled>✅ Fix All Transactions</button>
+        <button onclick="showRawData()">📋 Show Raw Data</button>
+        
+        <div id="results"></div>
+    </div>
+
+    <script>
+        // Benchmark mapping logic (matching the TypeScript version)
+        const BENCHMARK_INDICES = {
+            NIFTY_50: {
+                schemeCode: "120716",
+                name: "Nifty 50",
+                description: "Top 50 large cap companies",
+            },
+            NIFTY_MIDCAP_150: {
+                schemeCode: "120829",
+                name: "Nifty Midcap 150",
+                description: "Mid cap benchmark index",
+            },
+            NIFTY_SMALLCAP_250: {
+                schemeCode: "120835",
+                name: "Nifty Smallcap 250",
+                description: "Small cap benchmark index",
+            },
+            NIFTY_500: {
+                schemeCode: "120828",
+                name: "Nifty 500",
+                description: "Broad market index",
+            },
+        };
+
+        const SPECIFIC_FUND_BENCHMARKS = {
+            // SBI Funds
+            "125497": "NIFTY_50", // SBI Bluechip
+            "120593": "NIFTY_MIDCAP_150", // SBI Midcap Direct
+            "119528": "NIFTY_MIDCAP_150", // SBI Midcap Regular
+            "120594": "NIFTY_SMALLCAP_250", // SBI Small Cap
+            "120584": "NIFTY_500", // SBI Flexi Cap
+            
+            // HDFC Funds
+            "119551": "NIFTY_50", // HDFC Top 100
+            "119593": "NIFTY_MIDCAP_150", // HDFC Mid Cap
+            "119592": "NIFTY_SMALLCAP_250", // HDFC Small Cap
+            "119598": "NIFTY_500", // HDFC Flexi Cap
+            
+            // ICICI Prudential
+            "120503": "NIFTY_50", // ICICI Bluechip
+            "120506": "NIFTY_MIDCAP_150", // ICICI Midcap Direct
+            "100040": "NIFTY_MIDCAP_150", // ICICI Midcap Regular
+            "120837": "NIFTY_SMALLCAP_250", // ICICI Smallcap
+            
+            // Axis Funds
+            "120716": "NIFTY_50", // Axis Bluechip
+            "119300": "NIFTY_MIDCAP_150", // Axis Midcap Direct
+            "112618": "NIFTY_MIDCAP_150", // Axis Midcap Regular
+            "120831": "NIFTY_SMALLCAP_250", // Axis Small Cap
+            
+            // Nippon India
+            "118632": "NIFTY_50", // Nippon Large Cap
+            "118989": "NIFTY_MIDCAP_150", // Nippon Growth (Mid Cap) Direct
+            "100493": "NIFTY_MIDCAP_150", // Nippon Growth (Mid Cap) Regular
+            "118590": "NIFTY_SMALLCAP_250", // Nippon Small Cap
+            
+            // Kotak
+            "135753": "NIFTY_MIDCAP_150", // Kotak Emerging Equity
+            "135791": "NIFTY_50", // Kotak Bluechip
+            
+            // DSP
+            "120475": "NIFTY_MIDCAP_150", // DSP Midcap Direct
+            "112144": "NIFTY_MIDCAP_150", // DSP Midcap Regular
+            
+            // Motilal Oswal
+            "118552": "NIFTY_MIDCAP_150", // Motilal Oswal Midcap
+            
+            // Invesco
+            "119244": "NIFTY_MIDCAP_150", // Invesco India Mid Cap
+            
+            // Edelweiss
+            "118572": "NIFTY_MIDCAP_150", // Edelweiss Mid Cap
+        };
+
+        function detectCategoryFromName(fundName) {
+            const nameLower = fundName.toLowerCase();
+            
+            // Small cap (check first as most specific)
+            if (nameLower.includes('small cap') || nameLower.includes('smallcap') || nameLower.includes('small-cap')) {
+                return 'Small Cap';
+            }
+            
+            // Mid cap (expanded detection)
+            if (nameLower.includes('mid cap') || nameLower.includes('midcap') || nameLower.includes('mid-cap') || 
+                nameLower.includes('magnum midcap') || nameLower.includes('emerging equity') ||
+                /\bmid\s*cap\b/i.test(fundName)) {
+                return 'Mid Cap';
+            }
+            
+            // Large cap
+            if (nameLower.includes('large cap') || nameLower.includes('bluechip') || 
+                nameLower.includes('blue chip') || nameLower.includes('top 100')) {
+                return 'Large Cap';
+            }
+            
+            // Flexi/Multi cap
+            if (nameLower.includes('flexi') || nameLower.includes('multi cap') || nameLower.includes('multicap')) {
+                return 'Flexi Cap';
+            }
+            
+            // Large & Mid Cap
+            if (nameLower.includes('large & mid') || nameLower.includes('large and mid')) {
+                return 'Large & Mid Cap';
+            }
+            
+            // ELSS
+            if (nameLower.includes('elss') || nameLower.includes('tax saver')) {
+                return 'ELSS';
+            }
+            
+            // Index
+            if (nameLower.includes('index')) {
+                return 'Index';
+            }
+            
+            // Hybrid
+            if (nameLower.includes('hybrid') || nameLower.includes('balanced')) {
+                return 'Hybrid';
+            }
+            
+            return null;
+        }
+
+        function getBenchmarkForCategory(category) {
+            if (!category) return BENCHMARK_INDICES.NIFTY_50;
+            
+            const catLower = category.toLowerCase();
+            
+            if (catLower.includes('large cap') || catLower.includes('bluechip')) {
+                return BENCHMARK_INDICES.NIFTY_50;
+            }
+            if (catLower.includes('mid cap') || catLower.includes('midcap')) {
+                return BENCHMARK_INDICES.NIFTY_MIDCAP_150;
+            }
+            if (catLower.includes('small cap') || catLower.includes('smallcap')) {
+                return BENCHMARK_INDICES.NIFTY_SMALLCAP_250;
+            }
+            if (catLower.includes('flexi') || catLower.includes('multi cap') || catLower.includes('large & mid')) {
+                return BENCHMARK_INDICES.NIFTY_500;
+            }
+            if (catLower.includes('elss') || catLower.includes('hybrid')) {
+                return BENCHMARK_INDICES.NIFTY_50;
+            }
+            
+            return BENCHMARK_INDICES.NIFTY_50;
+        }
+
+        function getBenchmarkForFund(schemeCode, category, fundName) {
+            // 1. Try specific fund mapping
+            const specificKey = SPECIFIC_FUND_BENCHMARKS[schemeCode];
+            if (specificKey && BENCHMARK_INDICES[specificKey]) {
+                return { ...BENCHMARK_INDICES[specificKey], method: 'specific' };
+            }
+            
+            // 2. Try category-based
+            if (category && category.trim() !== "") {
+                const benchmark = getBenchmarkForCategory(category);
+                return { ...benchmark, method: 'category' };
+            }
+            
+            // 3. Try name-based
+            if (fundName && fundName.trim() !== "") {
+                const detectedCategory = detectCategoryFromName(fundName);
+                if (detectedCategory) {
+                    const benchmark = getBenchmarkForCategory(detectedCategory);
+                    return { ...benchmark, method: 'name' };
+                }
+            }
+            
+            // 4. Default
+            return { ...BENCHMARK_INDICES.NIFTY_50, method: 'default' };
+        }
+
+        function analyzeTransactions() {
+            const resultsDiv = document.getElementById('results');
+            const transactions = JSON.parse(localStorage.getItem('mf_transactions') || '[]');
+            
+            if (transactions.length === 0) {
+                resultsDiv.innerHTML = '<div class="warning">No transactions found in localStorage.</div>';
+                return;
+            }
+            
+            let html = `<h2>📊 Analysis Results</h2>`;
+            html += `<p>Found <strong>${transactions.length}</strong> transaction(s)</p>`;
+            
+            let needsFixCount = 0;
+            let alreadyGoodCount = 0;
+            
+            // Group by fund
+            const byFund = {};
+            transactions.forEach(txn => {
+                if (!byFund[txn.schemeCode]) {
+                    byFund[txn.schemeCode] = [];
+                }
+                byFund[txn.schemeCode].push(txn);
+            });
+            
+            html += '<div style="margin-top: 20px;">';
+            
+            Object.keys(byFund).forEach(schemeCode => {
+                const txns = byFund[schemeCode];
+                const firstTxn = txns[0];
+                const hasCategory = firstTxn.category && firstTxn.category.trim() !== '';
+                const detectedCategory = detectCategoryFromName(firstTxn.schemeName);
+                const benchmark = getBenchmarkForFund(firstTxn.schemeCode, firstTxn.category || detectedCategory, firstTxn.schemeName);
+                
+                const needsFix = !hasCategory || firstTxn.category !== detectedCategory;
+                if (needsFix) needsFixCount += txns.length;
+                else alreadyGoodCount += txns.length;
+                
+                html += `<div class="transaction ${needsFix ? 'issue' : 'fixed'}">`;
+                html += `<strong>${firstTxn.schemeName}</strong><br>`;
+                html += `<small>Scheme Code: ${firstTxn.schemeCode} • ${txns.length} transaction(s)</small><br>`;
+                
+                if (hasCategory) {
+                    html += `<span class="badge ${firstTxn.category.toLowerCase().replace(' ', '-')}">${firstTxn.category}</span>`;
+                } else {
+                    html += `<span class="badge missing">No Category</span>`;
+                }
+                
+                if (detectedCategory && detectedCategory !== firstTxn.category) {
+                    html += ` → <span class="badge ${detectedCategory.toLowerCase().replace(' ', '-')}">${detectedCategory} (detected)</span>`;
+                }
+                
+                html += `<br><br>`;
+                html += `<strong>Benchmark:</strong> ${benchmark.name} `;
+                html += `<span class="badge ${benchmark.name.toLowerCase().replace(' ', '-').replace(' ', '-')}">${benchmark.name}</span>`;
+                html += `<br><small style="color: #666;">Method: ${benchmark.method}</small>`;
+                
+                html += `</div>`;
+            });
+            
+            html += '</div>';
+            
+            if (needsFixCount > 0) {
+                html = `<div class="warning">
+                    <strong>⚠️ ${needsFixCount} transaction(s) need to be fixed</strong><br>
+                    Click "Fix All Transactions" below to update them.
+                </div>` + html;
+                document.getElementById('fixBtn').disabled = false;
+            } else {
+                html = `<div class="success">
+                    <strong>✅ All ${alreadyGoodCount} transaction(s) are correctly configured!</strong>
+                </div>` + html;
+                document.getElementById('fixBtn').disabled = true;
+            }
+            
+            resultsDiv.innerHTML = html;
+        }
+
+        function fixTransactions() {
+            if (!confirm('This will update all transactions in localStorage. Continue?')) {
+                return;
+            }
+            
+            const transactions = JSON.parse(localStorage.getItem('mf_transactions') || '[]');
+            let fixedCount = 0;
+            
+            transactions.forEach(txn => {
+                const hasCategory = txn.category && txn.category.trim() !== '';
+                const detectedCategory = detectCategoryFromName(txn.schemeName);
+                
+                if (!hasCategory && detectedCategory) {
+                    txn.category = detectedCategory;
+                    fixedCount++;
+                } else if (hasCategory && detectedCategory && txn.category !== detectedCategory) {
+                    // Category exists but doesn't match detected - update to detected
+                    txn.category = detectedCategory;
+                    fixedCount++;
+                }
+            });
+            
+            localStorage.setItem('mf_transactions', JSON.stringify(transactions));
+            
+            document.getElementById('results').innerHTML = `
+                <div class="success">
+                    <strong>✅ Successfully fixed ${fixedCount} transaction(s)!</strong><br>
+                    Please refresh your Performance Analysis page to see the changes.
+                </div>
+            `;
+            
+            setTimeout(() => {
+                analyzeTransactions();
+            }, 1000);
+        }
+
+        function showRawData() {
+            const transactions = JSON.parse(localStorage.getItem('mf_transactions') || '[]');
+            const resultsDiv = document.getElementById('results');
+            resultsDiv.innerHTML = `
+                <h2>📋 Raw Transaction Data</h2>
+                <pre>${JSON.stringify(transactions, null, 2)}</pre>
+            `;
+        }
+    </script>
+</body>
+</html>
+
+
+
